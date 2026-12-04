@@ -210,5 +210,151 @@ var URL_ANTRIAN = '';
   });
 })();
 </script>
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getFirestore, doc, collection, runTransaction, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyA4fkpyZJTQcPuYf1SKWDpVuBYgN2TYwjs",
+    authDomain: "projek-antrian-f98bf.firebaseapp.com",
+    projectId: "projek-antrian-f98bf",
+    storageBucket: "projek-antrian-f98bf.firebasestorage.app",
+    messagingSenderId: "815828358706",
+    appId: "1:815828358706:web:99940f71e760e95fa48e2b",
+    measurementId: "G-J9P6YZH9LG"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const $ = (id) => document.getElementById(id);
+
+  function tiket(no, tgl, nama, alamat, lok) {
+    const c = document.createElement("canvas");
+    c.width = 800;
+    c.height = 1100;
+    const x = c.getContext("2d");
+
+    function teks(t, y, px, warna, tebal) {
+      x.font = (tebal ? "bold " : "") + px + "px sans-serif";
+      x.fillStyle = warna;
+      x.textAlign = "center";
+      x.fillText(t, 400, y, 720);
+    }
+
+    function bungkus(t, y) {
+      x.font = "28px sans-serif";
+      let b = "";
+      Array.from(t.replace(/\s+/g, " ")).forEach((h) => {
+        if (x.measureText(b + h).width > 700) {
+          teks(b, y, 28, "#475569");
+          y += 38;
+          b = "";
+        }
+        b += h;
+      });
+      teks(b, y, 28, "#475569");
+    }
+
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, 800, 1100);
+    x.fillStyle = "#312e81";
+    x.fillRect(0, 0, 800, 190);
+
+    teks("Praktek Dokter Umum", 80, 34, "#fff");
+    teks("Dr. Dodi Kristiaji", 140, 46, "#fff", true);
+    teks("NOMOR ANTRIAN", 275, 32, "#475569", true);
+    teks(("00" + no).slice(-Math.max(3, String(no).length)), 500, 220, "#4f46e5", true);
+    teks(lok === "1" ? "Lokasi 1: Sijambusari" : "Lokasi 2: Pandansari", 600, 36, "#0f172a", true);
+    teks(
+      new Date(tgl + "T12:00:00+07:00").toLocaleDateString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Asia/Jakarta"
+      }),
+      660,
+      32,
+      "#0f172a"
+    );
+    teks(nama, 760, 38, "#0f172a", true);
+    bungkus(alamat, 820);
+    teks("Tunjukkan gambar ini kepada petugas", 1050, 28, "#475569");
+
+    const data = c.toDataURL("image/jpeg", 0.92);
+    $("tiket").src = data;
+    $("unduh").href = data;
+    $("unduh").download = "antrian-" + tgl + "-lokasi" + lok + "-" + no + ".jpg";
+    $("hasil").hidden = false;
+    $("hasil").scrollIntoView({ behavior: "smooth" });
+  }
+
+  $("fd").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nama = $("nama").value.trim();
+    const alamat = $("alamat").value.trim();
+    const lok = $("lok").value;
+
+    $("hasil").hidden = true;
+
+    if (!nama || !alamat || !lok) {
+      $("pesan").textContent = "Nama, alamat, dan lokasi praktik wajib diisi.";
+      return;
+    }
+
+    const tglWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const namaLokasi = lok === "1" ? "Sijambusari" : "Pandansari";
+    const counterRef = doc(db, "counter_antrian", `${tglWib}_lokasi${lok}`);
+    const pasienRef = doc(collection(db, "pendaftaran_pasien"));
+
+    $("kirim").disabled = true;
+    $("pesan").textContent = "Mengambil nomor antrian...";
+
+    try {
+      const nomorBaru = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(counterRef);
+        const nextNo = snap.exists() ? (Number(snap.data().terakhir) || 0) + 1 : 1;
+
+        tx.set(
+          counterRef,
+          {
+            terakhir: nextNo,
+            tanggal: tglWib,
+            lokasi_kode: lok,
+            lokasi: namaLokasi
+          },
+          { merge: true }
+        );
+
+        tx.set(pasienRef, {
+          nomor_antrian: nextNo,
+          kode_tampil: ("00" + nextNo).slice(-Math.max(3, String(nextNo).length)),
+          lokasi_kode: lok,
+          lokasi: namaLokasi,
+          tanggal: tglWib,
+          nama,
+          alamat,
+          status: "Menunggu",
+          dibuat_pada: serverTimestamp()
+        });
+
+        return nextNo;
+      });
+
+      $("pesan").textContent = "Pendaftaran berhasil.";
+      tiket(nomorBaru, tglWib, nama, alamat, lok);
+      $("fd").reset();
+    } catch (err) {
+      console.error(err);
+      $("pesan").textContent = "Gagal terhubung ke database. Coba lagi atau hubungi WhatsApp.";
+    } finally {
+      $("kirim").disabled = false;
+    }
+  });
+  </script>
+  
 </body>
 </html>
